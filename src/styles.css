@@ -1,0 +1,71 @@
+@font-face{font-family:vsf-codicon;src:url('./codicon.ttf') format('truetype');font-display:block}
+.vsf-widget,.vsf-overview{--vsf-bg:#202020;--vsf-fg:#cccccc;--vsf-input:#313131;--vsf-input-fg:#cccccc;--vsf-placeholder:#989898;--vsf-input-border:#3c3c3c;--vsf-border:#313131;--vsf-focus:#0078d4;--vsf-active:#2489db82;--vsf-active-border:#2488db;--vsf-hover:#5a5d5e50;--vsf-disabled:#cccccc80;--vsf-error:#f85149;--vsf-match:#ea5c0055;color-scheme:dark}
+.vsf-widget[data-theme=light],.vsf-overview[data-theme=light],html[data-theme-mode="light"] .vsf-widget[data-theme=auto],html[data-theme-mode="light"] .vsf-overview[data-theme=auto]{--vsf-bg:#f8f8f8;--vsf-fg:#616161;--vsf-input:#ffffff;--vsf-input-fg:#3b3b3b;--vsf-placeholder:#767676;--vsf-input-border:#cecece;--vsf-border:#e5e5e5;--vsf-focus:#005fb8;--vsf-active:#bed6ed;--vsf-active-border:#005fb8;--vsf-hover:#b8b8b850;--vsf-disabled:#61616180;--vsf-error:#f85149;--vsf-match:#ea5c0055;color-scheme:light}
+.vsf-widget-viewport{position:fixed;z-index:7;box-sizing:border-box;padding:4px 12px 18px;overflow:hidden;pointer-events:none}
+.vsf-widget{position:relative;box-sizing:border-box;min-height:34px;padding:0 4px 4px 9px;overflow:hidden;border:1px solid var(--vsf-border);border-radius:8px;background:var(--vsf-bg);color:var(--vsf-fg);box-shadow:0 2px 8px #0005;font:12px/19px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;animation:vsf-show .2s linear;isolation:isolate;pointer-events:auto}
+.vsf-widget.vsf-closing{pointer-events:none;animation:vsf-hide .2s linear forwards}
+.vsf-widget.vsf-free{padding-top:16px;max-height:calc(100vh - 16px);overflow-y:auto;scrollbar-width:thin}
+.vsf-widget .vsf-move-handle{position:absolute;top:0;left:5px;right:4px;height:16px;display:flex;align-items:center;justify-content:center;padding:0;margin:0;border:0;border-radius:4px;outline:none;background:transparent;color:var(--vsf-disabled);box-shadow:none;cursor:grab;touch-action:none;user-select:none}
+.vsf-widget .vsf-move-handle[hidden]{display:none}
+.vsf-move-handle::before{content:"";width:22px;height:3px;border-top:1px solid currentColor;border-bottom:1px solid currentColor}
+.vsf-widget .vsf-move-handle:hover{background:var(--vsf-hover);color:var(--vsf-fg)}
+.vsf-widget .vsf-move-handle:focus-visible{outline:1px solid var(--vsf-focus);outline-offset:-1px}
+.vsf-widget.vsf-moving .vsf-move-handle{cursor:grabbing;color:var(--vsf-focus)}
+.vsf-widget.vsf-free .vsf-expand{top:20px}
+.vsf-widget.vsf-free .vsf-close{top:21px}
+.vsf-widget *{box-sizing:border-box}
+.vsf-widget .codicon{font-family:vsf-codicon!important;font-size:16px;font-style:normal;font-weight:normal;font-variant:normal;text-transform:none;line-height:1;text-decoration:none;text-align:center;-webkit-font-smoothing:antialiased}
+.vsf-row{display:flex;align-items:flex-start;gap:3px;margin:3px 25px 0 17px;min-height:25px}
+.vsf-row[hidden],.vsf-message[hidden],.vsf-overview[hidden]{display:none}
+.vsf-field{position:relative;display:flex;align-items:flex-start;min-width:0;flex:1;border:1px solid var(--vsf-input-border);background:var(--vsf-input);padding:2px 0;min-height:25px;border-radius:4px}
+.vsf-field:focus-within{border-color:var(--vsf-focus)}
+.vsf-widget textarea{display:block;flex:1;min-width:0;width:100%;height:19px;min-height:19px;max-height:118px;resize:none;border:0;border-radius:0;outline:none;background:transparent;color:var(--vsf-input-fg);font:13px/19px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;padding:0 68px 0 6px;box-shadow:none;white-space:pre-wrap;overflow:auto;scrollbar-width:none}
+.vsf-replace-row textarea{padding-right:24px}
+.vsf-widget textarea::placeholder{color:var(--vsf-placeholder);opacity:1}
+.vsf-controls{position:absolute;top:2px;right:1px;display:flex;gap:2px;padding-left:2px}
+.vsf-widget .vsf-button{display:flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;margin:1.5px 0 0;padding:3px;outline:none;border:0;border-radius:5px;background:transparent;color:var(--vsf-fg);cursor:pointer;box-shadow:none}
+.vsf-field .vsf-button{height:20px;width:20px;flex-basis:20px;padding:1px;margin:0;border:1px solid transparent;border-radius:3px}
+.vsf-widget [data-action=selection]{margin-left:-1px;border:1px solid transparent}
+.vsf-widget .vsf-button:hover:not(:disabled){background:var(--vsf-hover)}
+.vsf-widget .vsf-button:focus-visible,.vsf-count:focus-visible{outline:1px solid var(--vsf-focus);outline-offset:-1px}
+.vsf-widget .vsf-button[aria-pressed=true]{background:var(--vsf-active);border-color:var(--vsf-active-border);color:var(--vsf-fg)}
+.vsf-widget .vsf-button:disabled{color:var(--vsf-disabled);cursor:default}
+.vsf-widget .vsf-expand{position:absolute;left:4px;top:4px;bottom:4px;height:auto;width:18px;margin:0;border-radius:4px}
+.vsf-widget .vsf-close{position:absolute;right:4px;top:5px;margin:0;font-size:20px}
+.vsf-count-area{flex:0 0 auto;min-width:69px;max-width:104px;height:25px}
+.vsf-count{display:flex;justify-content:flex-start;width:100%;border:0;outline:0;padding:2px 0 0 2px;margin:0;height:25px;min-width:69px;max-width:104px;text-align:left;white-space:nowrap;background:transparent;color:var(--vsf-fg);font:12px/23px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
+.vsf-count-editor{display:flex;align-items:center;gap:3px;height:25px;padding-left:2px;white-space:nowrap;font:12px/23px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.vsf-count[hidden],.vsf-count-editor[hidden]{display:none}
+.vsf-widget .vsf-match-number{box-sizing:border-box;flex:0 0 auto;width:calc(2ch + 14px);min-width:0;height:25px;margin:0;padding:2px 6px;border:1px solid var(--vsf-input-border);border-radius:4px;outline:none;box-shadow:none;background:var(--vsf-input);color:var(--vsf-input-fg);font:13px/19px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.vsf-widget .vsf-match-number:focus{border-color:var(--vsf-focus)}
+.vsf-widget .vsf-match-number[aria-invalid=true]{border-color:var(--vsf-error)}
+.vsf-count-total{padding-top:2px;color:var(--vsf-fg)}
+.vsf-count:disabled{cursor:default}
+.vsf-no-results .vsf-count{color:var(--vsf-error)}
+.vsf-widget textarea[aria-invalid=true]{color:var(--vsf-error)}
+.vsf-replace-row{padding-right:0}
+.vsf-replace-row .vsf-field{margin-right:0}
+.vsf-sash{position:absolute;top:0;left:0;bottom:0;width:4px;cursor:ew-resize;z-index:2;touch-action:none;user-select:none}
+/* 可见色条按参考截图收窄，保留 4px 的鼠标命中范围。 */
+.vsf-sash::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--vsf-border);transition:background-color .1s ease-out;pointer-events:none}
+.vsf-sash:hover::before,.vsf-sash.vsf-dragging::before{background:var(--vsf-focus)}
+.vsf-message{margin:5px 4px 0 17px;padding:4px 6px;border:1px solid var(--vsf-error);font-size:12px;color:var(--vsf-error);white-space:normal;overflow-wrap:anywhere}
+.vsf-narrow .vsf-count-area{display:none}
+.vsf-narrow.vsf-editing-count .vsf-count-area{display:block}
+.vsf-narrow.vsf-editing-count .vsf-find-row [data-action=previous],.vsf-narrow.vsf-editing-count .vsf-find-row [data-action=next]{display:none}
+.vsf-overview{position:fixed;width:7px;z-index:6;pointer-events:none}
+.vsf-overview button{position:absolute;left:0;width:7px;min-height:3px;border:0;padding:0;background:#d1861677;pointer-events:auto;cursor:pointer}
+.vsf-overview button[data-current=true]{background:#f2c15d;z-index:1}
+.vsf-multi-input{position:fixed!important;width:1px!important;height:1px!important;min-height:0!important;opacity:.01!important;padding:0!important;border:0!important;resize:none;z-index:6;pointer-events:none}
+.vsf-caret{position:fixed;pointer-events:none;width:2px;background:#e2c08d;z-index:5}
+.vsf-current-line{position:fixed;pointer-events:none;background:var(--b3-theme-on-background,#fff);opacity:.05;z-index:4}
+html[data-theme-mode=light] .vsf-current-line{background:var(--b3-theme-on-background,#000);opacity:.035}
+.vsf-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+::highlight(vsf-matches){background:#ea5c0055;color:inherit}
+::highlight(vsf-current){background:#515c6a;color:inherit;text-decoration:underline #f2c15d 1px}
+::highlight(vsf-scope){background:#3399ff18}
+::highlight(vsf-multi){background:#264f78;color:#fff}
+html[data-theme-mode=light] ::highlight(vsf-current){background:#a8ac94;color:inherit}
+@keyframes vsf-show{from{transform:translateY(calc(-100% - 10px))}to{transform:translateY(0)}}
+@keyframes vsf-hide{from{transform:translateY(0)}to{transform:translateY(calc(-100% - 10px))}}
+@media(prefers-reduced-motion:reduce){.vsf-widget,.vsf-widget.vsf-closing{animation:none}.vsf-sash::before{transition:none}}
