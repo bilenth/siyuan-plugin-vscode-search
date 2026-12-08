@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" data-theme-mode="dark">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VS Code 风格查找替换 · 本地预览</title><link rel="stylesheet" href="/index.css">
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#181818;color:#ccc;font:14px/1.65 system-ui,sans-serif}
+    header{height:58px;padding:0 24px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #333}header strong{margin-right:auto;font-size:14px}
+    header button,header select{background:#303030;color:inherit;border:1px solid #555;border-radius:4px;padding:5px 12px;cursor:pointer}
+    main{display:grid;grid-template-columns:210px 1fr;height:calc(100vh - 58px)}aside{padding:20px;background:#202020;border-right:1px solid #333;font-size:12px;color:#999}aside p{margin:0 0 18px}aside strong{color:#ccc;font-weight:500}
+    #position-settings{display:grid;gap:12px;margin-top:20px}#position-settings label{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}#position-settings select{width:100%;margin-top:4px;padding:4px;background:transparent;color:inherit;border:1px solid #666;border-radius:3px}
+    .protyle{min-width:0;position:relative;overflow:hidden;background:#1f1f1f}.protyle-breadcrumb{height:30px;padding:4px 25px;font-size:12px;color:#969696;border-bottom:1px solid #ffffff08}
+    .protyle-content{height:calc(100% - 30px);overflow:auto;scrollbar-width:thin;scrollbar-color:#555 transparent}.document{max-width:900px;padding:42px 70px 160px;margin:auto}.document h1{font-size:27px;color:#e6e6e6;margin:0 0 8px}.subtitle{font-size:12px;color:#888;margin-bottom:30px}
+    [data-node-id]{margin:10px 0}.document [contenteditable]{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;min-height:24px}.document [data-type=NodeHeading]{font-size:19px;font-weight:600;margin-top:30px}.document a,.document [data-type=block-ref]{color:#74b2e8}.document [data-type=NodeCodeBlock]{background:#161616;border:1px solid #343434;border-radius:5px;padding:14px;font:13px/1.8 ui-monospace,monospace}.document table{border-collapse:collapse;width:100%}.document th,.document td{border:1px solid #444;padding:8px 12px}
+    html[data-theme-mode=light] body{background:#fafafa;color:#333}html[data-theme-mode=light] .protyle{background:white}html[data-theme-mode=light] aside{background:#f3f3f3}html[data-theme-mode=light] header{border-color:#ddd}html[data-theme-mode=light] header button,html[data-theme-mode=light] header select{background:white;color:#333;border-color:#ccc}html[data-theme-mode=light] .document h1,html[data-theme-mode=light] aside strong{color:#333}html[data-theme-mode=light] .document [data-type=NodeCodeBlock]{background:#f7f7f7;border-color:#ddd}
+  </style>
+</head>
+<body>
+  <header><strong>VS Code 风格查找替换 <span style="color:#777;font-weight:400">/ 本地预览</span></strong><button id="find">查找</button><button id="replace">替换</button><select id="theme" aria-label="预览主题"><option value="dark">深色主题</option><option value="light">浅色主题</option></select><button id="reset">重置样例</button></header>
+  <main><aside><p><strong>文档</strong><br>查找替换验收样例.md</p><p><strong>快捷键</strong><br>Ctrl+F　查找<br>Ctrl+H　替换<br>F3 / Shift+F3　导航<br>Alt+C / W / R　选项<br>Alt+Enter　多选编辑<br>Ctrl+Enter　输入换行</p><p>macOS 使用对应的 Command / Option 键位。</p><p>此页面在内存中模拟文档事务，可验证 UI、快捷键及撤销。真实思源 API 需要安装插件后测试。</p><div id="position-settings" aria-label="悬浮框位置设置"></div></aside>
+  <section class="protyle"><div class="protyle-breadcrumb">本地预览 › 查找替换验收样例</div><div class="protyle-content"><article class="document"><h1>查找与替换</h1><div class="subtitle">输入、定位、修改，在当前文档中完成。</div><div class="protyle-wysiwyg"></div></article></div></section></main>
+  <script src="/demo.js"></script>
+</body></html>
