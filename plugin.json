@@ -2,14 +2,14 @@
   "name": "siyuan-plugin-vscode-search",
   "author": "Brian",
   "url": "https://github.com/bilenth/siyuan-plugin-vscode-search",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "3.5.7",
   "backends": ["all"],
   "frontends": ["desktop", "browser-desktop"],
-  "displayName": { "default": "VS Code 风格查找替换", "zh-CN": "VS Code 风格查找替换" },
-  "description": { "default": "当前文档内的悬浮查找替换，支持正则、选区、历史和可撤销替换。", "zh-CN": "当前文档内的悬浮查找替换，支持正则、选区、历史和可撤销替换。" },
+  "displayName": { "default": "页内搜索", "zh-CN": "页内搜索" },
+  "description": { "default": "VS Code 风格的文档内查找与替换，支持正则表达式、批量替换、选区搜索和快捷键。", "zh-CN": "VS Code 风格的文档内查找与替换，支持正则表达式、批量替换、选区搜索和快捷键。" },
   "readme": { "default": "README.md", "zh-CN": "README.md" },
   "icon": "icon.png",
   "preview": "preview.png",
-  "keywords": ["搜索", "替换", "VS Code", "find", "replace"]
+  "keywords": ["查找", "搜索", "替换", "搜索替换", "查找替换", "页内查找", "批量替换", "正则表达式", "正则替换", "文档内搜索", "选区搜索", "高亮", "快捷键", "VS Code", "vscode", "Ctrl+F", "find", "replace", "search", "regex"]
 }

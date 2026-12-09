@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme-mode="dark">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>VS Code 风格查找替换 · 本地预览</title><link rel="stylesheet" href="/index.css">
+  <title>页内搜索 · 本地预览</title><link rel="stylesheet" href="/index.css">
   <style>
     *{box-sizing:border-box}body{margin:0;background:#181818;color:#ccc;font:14px/1.65 system-ui,sans-serif}
     header{height:58px;padding:0 24px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #333}header strong{margin-right:auto;font-size:14px}
@@ -16,7 +16,7 @@
   </style>
 </head>
 <body>
-  <header><strong>VS Code 风格查找替换 <span style="color:#777;font-weight:400">/ 本地预览</span></strong><button id="find">查找</button><button id="replace">替换</button><select id="theme" aria-label="预览主题"><option value="dark">深色主题</option><option value="light">浅色主题</option></select><button id="reset">重置样例</button></header>
+  <header><strong>页内搜索 <span style="color:#777;font-weight:400">/ 本地预览</span></strong><button id="find">查找</button><button id="replace">替换</button><select id="theme" aria-label="预览主题"><option value="dark">深色主题</option><option value="light">浅色主题</option></select><button id="reset">重置样例</button></header>
   <main><aside><p><strong>文档</strong><br>查找替换验收样例.md</p><p><strong>快捷键</strong><br>Ctrl+F　查找<br>Ctrl+H　替换<br>F3 / Shift+F3　导航<br>Alt+C / W / R　选项<br>Alt+Enter　多选编辑<br>Ctrl+Enter　输入换行</p><p>macOS 使用对应的 Command / Option 键位。</p><p>此页面在内存中模拟文档事务，可验证 UI、快捷键及撤销。真实思源 API 需要安装插件后测试。</p><div id="position-settings" aria-label="悬浮框位置设置"></div></aside>
   <section class="protyle"><div class="protyle-breadcrumb">本地预览 › 查找替换验收样例</div><div class="protyle-content"><article class="document"><h1>查找与替换</h1><div class="subtitle">输入、定位、修改，在当前文档中完成。</div><div class="protyle-wysiwyg"></div></article></div></section></main>
   <script src="/demo.js"></script>

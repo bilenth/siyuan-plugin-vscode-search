@@ -166,4 +166,4 @@ Match Case、Whole Word、Regex、Preserve Case 选项也有工作区状态保�
 
 来源：[kernel.ts](https://github.com/famotime/siyuan-sou-easy/blob/ee1d3d87df4c6dcad4aff2b54b4f28fea05b0a4f/src/features/search-replace/kernel.ts)、[store/replacement.ts](https://github.com/famotime/siyuan-sou-easy/blob/ee1d3d87df4c6dcad4aff2b54b4f28fea05b0a4f/src/features/search-replace/store/replacement.ts)。
 
-「VS Code 风格查找替换」通过 `/api/block/getBlockDOM` 读取文档根块。替换前通过 `/api/block/getBlockDOMs` 复核匹配块，在一次 `transaction` 中提交修改和对应的撤销操作，再读回块内容确认写入结果。
+「页内搜索」通过 `/api/block/getBlockDOM` 读取文档根块。替换前通过 `/api/block/getBlockDOMs` 复核匹配块，在一次 `transaction` 中提交修改和对应的撤销操作，再读回块内容确认写入结果。

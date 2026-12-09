@@ -20,12 +20,12 @@ export default class VSCodeSearchPlugin extends Plugin {
     this.state = restoreState(await this.loadData('settings.json').catch(() => null));
     if (this.unloaded) return;
     this.addIcons('<symbol id="iconVSCodeFind" viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 4.9 12l5 5 1.4-1.4-5-5A7 7 0 0 0 10 3Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z"/></symbol>');
-    this.addTopBar({ icon: 'iconVSCodeFind', title: 'VS Code 风格查找替换', position: 'right', callback: () => this.launch(false) });
+    this.addTopBar({ icon: 'iconVSCodeFind', title: '页内搜索', position: 'right', callback: () => this.launch(false) });
     for (const replace of [false, true]) this.addCommand({
-      langKey: replace ? 'openReplace' : 'openFind', langText: replace ? 'VS Code：替换' : 'VS Code：查找', hotkey: '',
+      langKey: replace ? 'openReplace' : 'openFind', langText: replace ? '页内搜索：替换' : '页内搜索：查找', hotkey: '',
       callback: () => this.launch(replace), editorCallback: protyle => this.launch(replace, protyle),
     });
-    this.addCommand({ langKey: 'goToMatch', langText: 'VS Code：跳转到匹配', hotkey: '', callback: () => { void this.controller?.action('goTo'); } });
+    this.addCommand({ langKey: 'goToMatch', langText: '页内搜索：跳转到匹配', hotkey: '', callback: () => { void this.controller?.action('goTo'); } });
     const keydown = (event: KeyboardEvent) => {
       if (this.controller?.handleKey(event)) return;
       if (!this.state.settings.interceptShortcuts || event.isComposing || event.keyCode === 229) return;
