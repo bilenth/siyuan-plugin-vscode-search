@@ -1,9 +1,9 @@
 {
   "name": "siyuan-plugin-vscode-search",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
-  "description": "思源笔记中的 VS Code 风格查找与替换",
+  "description": "页内搜索：VS Code 风格的文档内查找与替换，支持正则表达式、批量替换、选区搜索和快捷键。",
   "license": "MIT",
   "engines": {
     "node": ">=22"
