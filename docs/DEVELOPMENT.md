@@ -30,7 +30,7 @@ npm run test:e2e
 
 外观与交互回归位于 `tests/browser/appearance.spec.ts`，覆盖参考尺寸、计数左对齐、拖动高亮、关闭动画、快速重新打开和减少动态效果；同倍率局部对照图输出到 `artifacts/widget-alignment-dark-150.png` 和 `artifacts/widget-alignment-light-150.png`。
 
-自由拖动回归位于 `tests/browser/position.spec.ts`，覆盖默认模式、设置即时切换、位置记忆与重载、关闭记忆、调宽、键盘微调、窗口边界和拖动中关闭。演示截图输出到 `artifacts/preview-free.png`。
+自由拖动回归位于 `tests/browser/position.spec.ts`，覆盖默认模式、设置即时切换、位置记忆与重载、关闭记忆、调宽、键盘微调和拖动中关闭。验证边界时，分别向四角拖动，检查面板与 `.layout` 四边至少相隔 8 个 CSS 像素。改变停靠栏宽度、展开替换框或输入多行文字后，面板仍应留在区域内。演示截图输出到 `artifacts/preview-free.png`。
 
 序号跳转回归位于 `tests/browser/match-number.spec.ts`，检查第一行内编辑、输入框尺寸、空白区点击、Enter 跳转、Esc／失焦取消及无效输入。也可在预览中搜索 `hello`，点击 `1 / 7` 或其后空白，输入 `5` 后按 Enter，确认跳到 `5 / 7` 且面板没有增加第三行。
 
@@ -100,12 +100,15 @@ item_01 item_02
 4. 选中某一段的 `apple apple apple`，打开查找并按 `Alt+L`，验证只替换选区；其他段的 `apple` 保持不变。
 5. 使用 `Ctrl+Enter` 输入多行查询和替换文本；注意 macOS 这里也是 **Control**。
 6. 查找 `apple` 后按 `Alt+Enter`，输入新文本、粘贴和使用中文输入法，确认所有选区同步修改；Escape 返回正文。
-7. 测试长文档末尾、折叠标题下和折叠列表中的命中，验证数量及跳转。测试分屏、切换文档、关闭标签页和卸载插件，高亮与浮框应正确清理。
+7. 测试长文档末尾、折叠标题下和折叠列表中的命中，验证数量及跳转。卸载插件后，高亮与悬浮框应全部清除。
 8. 尝试只读文档、块引用及跨块替换，确认限制提示及无部分写入。先修改正文再替换，验证旧匹配不会覆盖新文本。
 9. 输入非法正则，检查中文提示；重启思源，核对查询历史和设置恢复。
 10. 分别在 Windows / Linux / macOS 上验证快捷键与输入法；目前自动浏览器测试不能代替这部分平台验收。
 11. 悬停左侧拖动栏，确认蓝色高亮；拖动后右边界应保持不动。按 Escape 或点击关闭按钮，确认向上收起；立即重新打开时应只有一个悬浮框。启用系统“减少动态效果”后，应直接显示和关闭。
-12. 在插件设置中切换自由拖动，移动面板后关闭再打开，分别验证位置记忆开启／关闭的行为。开启记忆后重启思源，核对位置恢复；再缩小窗口、展开替换或输入多行查询，确认面板仍可见且可操作。
+12. 首次启用时确认「自由拖动」和「记住上次位置」均已开启。拖动计数右侧和替换按钮右侧的空白，确认面板移动且不会开启序号输入。单击计数右侧仍可跳转。在输入框内拖选文字，面板应保持原位。重启思源后核对位置恢复。关闭记忆后重新打开，确认从右上角开始。分别在固定和自由模式下切换文档，确认加载期间面板位置稳定。缩小窗口、展开替换或输入多行查询，确认面板仍可见且可操作。
+13. 关闭所有文档，打开替换框并输入查找词和替换内容。确认显示「无文档」，替换按钮不可用。打开匹配数不同的两篇文档，切换页签和分屏，检查输入保留、计数更新、旧高亮清除。执行全部替换，确认只修改当前文档。关闭最后一篇文档后应恢复「无文档」。
+14. 右键点击文档页签，选择「移动到新窗口」。在简洁窗口分别用快捷键打开查找和替换。两个窗口输入不同的查找词，等历史保存后确认两边的输入和计数均未改变。
+15. 首次启用及重新启用插件后，在 **设置 → 快捷键** 中搜索「页内搜索」，核对查找和替换的默认键位。修改其中一个快捷键并清除另一个，重新启用后确认两项设置均保留。
 
 ## 构建和部署安装包
 
@@ -120,7 +123,7 @@ npm run package
 `npm run package` 会重新构建，并生成：
 
 ```text
-artifacts/siyuan-plugin-vscode-search-1.0.1.zip
+artifacts/siyuan-plugin-vscode-search-1.0.2.zip
 artifacts/package.zip
 ```
 
@@ -156,12 +159,12 @@ docs/research/vscode-find-replace-checklist-2026-12-08.md
    ```bash
    git init -b main
    git add .
-   git commit -m "发布 1.0.1 更新"
+   git commit -m "发布 1.0.2 更新"
    git remote add origin git@github.com:bilenth/siyuan-plugin-vscode-search.git
    git push -u origin main
    ```
 
-4. 在仓库的 **Releases → Draft a new release** 中，以最新的 `main` 提交创建与 `plugin.json.version` 一致的标签，标题可填写「页内搜索 1.0.1」。上传 `artifacts/package.zip`，发布为正式的 **Latest Release**；不要勾选预发布，也不要停留在草稿。附件文件名必须是 `package.zip`，不能使用 GitHub 自动生成的源码 ZIP 代替。
+4. 在仓库的 **Releases → Draft a new release** 中，以最新的 `main` 提交创建与 `plugin.json.version` 一致的标签，标题可填写「页内搜索 1.0.2」。上传 `artifacts/package.zip`，发布为正式的 **Latest Release**；不要勾选预发布，也不要停留在草稿。附件文件名必须是 `package.zip`，不能使用 GitHub 自动生成的源码 ZIP 代替。
 5. 首次上架时 Fork [siyuan-note/bazaar](https://github.com/siyuan-note/bazaar)，在根目录 `plugins.txt` 中新增一行 `bilenth/siyuan-plugin-vscode-search`，向该仓库 `main` 分支提交 Pull Request（合并请求），按其模板填写说明。待检查、审核和合并后，集市索引会更新；必要时重启思源刷新列表。
 
 提交上架 PR 的账号须为作者或获得作者授权；项目使用的许可证及随包资源应允许集市再分发。首次上架需要审核。检查失败时根据原 PR 的反馈修正，不要重复创建 PR。
@@ -187,4 +190,8 @@ tests/                   语义、事务及浏览器行为验证
 scripts/                 构建、预览、本地安装和 ZIP 打包
 ```
 
-功能依据见 [VS Code 核对清单](research/vscode-find-replace-checklist-2026-12-08.md)。思源接入方式参考 [`famotime/siyuan-sou-easy`](https://github.com/famotime/siyuan-sou-easy)，图标来自 Microsoft Codicons。第三方来源与许可证见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
+## 参考资料
+
+- [VS Code 功能与快捷键核对清单](research/vscode-find-replace-checklist-2026-12-08.md)记录了原生悬浮框的行为和默认键位。
+- [思源 API 调用参考](research/vscode-find-replace-checklist-2026-12-08.md#思源-api-调用参考)列出了「[搜 easy](https://github.com/famotime/siyuan-sou-easy)」使用的接口和编辑器事务示例。
+- [第三方来源与许可证](../THIRD_PARTY_NOTICES.md)列出了参考项目和随包分发的 Microsoft Codicons 资源。

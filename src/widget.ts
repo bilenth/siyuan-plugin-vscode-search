@@ -10,10 +10,11 @@ export class FindWidget {
   static clearClosing() { FindWidget.closing?.remove(); }
   readonly element = document.createElement('div');
   private viewport = document.createElement('div');
-  private moveHandle = document.createElement('button');
   readonly find = document.createElement('textarea');
   readonly replacement = document.createElement('textarea');
   readonly counter = document.createElement('button');
+  private counterLabel = document.createElement('span');
+  private draggedFromCounter = false;
   readonly matchNumber = document.createElement('input');
   private counterArea = document.createElement('div');
   private counterEditor = document.createElement('div');
@@ -30,8 +31,10 @@ export class FindWidget {
   private replaceOpen = false;
   private cleanups: (() => void)[] = [];
   private observer: ResizeObserver;
+  private layoutRoot: HTMLElement | null = null;
   private width: number;
   private position?: WidgetPosition;
+  private lastEditorArea?: { rect: DOMRectReadOnly; top: number };
   private positionMode: Settings['positionMode'];
   private rememberPosition: boolean;
   private stopDrag?: () => void;
@@ -40,20 +43,23 @@ export class FindWidget {
   onAction: (action: Action) => void = () => {};
   onInput: (replace: boolean) => void = () => {};
   onLayout: () => void = () => {};
+  onHostHidden: () => void = () => {};
   onWidth: (width: number) => void = () => {};
   onPosition: (position: WidgetPosition) => void = () => {};
   onMatchNumber: (value: string) => void = () => {};
   get expanded() { return this.replaceOpen; }
 
-  constructor(readonly host: EditorHost, state: PersistedState) {
+  constructor(private host: EditorHost | undefined, state: PersistedState) {
     FindWidget.clearClosing();
     this.width = state.width || 419;
     this.positionMode = state.settings.positionMode; this.rememberPosition = state.settings.rememberPosition;
     if (this.positionMode === 'free' && this.rememberPosition && state.position) this.position = { ...state.position };
     this.element.className = 'vsf-widget';
-    this.element.classList.toggle('vsf-free', this.positionMode === 'free');
+    this.updateMoveMode();
     this.element.setAttribute('role', 'dialog'); this.element.setAttribute('aria-label', '查找和替换');
-    const toggle = this.button('toggleReplace', 'chevron-right', '展开替换'); toggle.classList.add('vsf-expand');
+    const toggle = this.button('toggleReplace', null, '展开替换');
+    toggle.classList.add('vsf-expand');
+    toggle.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3 11.5 8 7 13"/></svg>';
     const close = this.button('close', 'close', '关闭（Esc）'); close.classList.add('vsf-close');
     const row = document.createElement('div'); row.className = 'vsf-row vsf-find-row';
     const input = this.field(this.find, '查找', false);
@@ -63,7 +69,11 @@ export class FindWidget {
     findControls.append(this.button('regex', 'regex', `使用正则表达式（${optionKey('R')}）`));
     this.counter.className = 'vsf-count'; this.counter.type = 'button';
     this.counter.title = '跳转到指定匹配'; this.counter.setAttribute('aria-label', '跳转到指定匹配');
-    this.counter.onclick = () => this.onAction('goTo');
+    this.counter.append(this.counterLabel);
+    this.counter.onclick = event => {
+      // 计数右侧的留白既能点击跳转，也能拖动。键盘触发的点击始终保留。
+      if (!this.draggedFromCounter || event.detail === 0) this.onAction('goTo');
+    };
     this.counterArea.className = 'vsf-count-area';
     this.counterEditor.className = 'vsf-count-editor'; this.counterEditor.hidden = true;
     this.matchNumber.className = 'vsf-match-number'; this.matchNumber.type = 'text'; this.matchNumber.inputMode = 'numeric';
@@ -96,9 +106,7 @@ export class FindWidget {
     this.announce.className = 'vsf-sr-only'; this.announce.setAttribute('aria-live', 'polite'); this.announce.setAttribute('aria-atomic', 'true');
     const sash = document.createElement('div'); sash.className = 'vsf-sash';
     sash.title = '拖动调整宽度，双击切换最大宽度';
-    this.moveHandle.type = 'button'; this.moveHandle.className = 'vsf-move-handle'; this.moveHandle.hidden = this.positionMode !== 'free';
-    this.moveHandle.title = '拖动移动查找框；方向键微调，Shift 加速'; this.moveHandle.setAttribute('aria-label', '移动查找框');
-    this.element.append(this.moveHandle, sash, toggle, row, this.replaceRow, close, this.message, this.announce);
+    this.element.append(sash, toggle, row, this.replaceRow, close, this.message, this.announce);
     this.overview.className = 'vsf-overview'; this.overview.setAttribute('aria-label', '搜索结果概览');
     this.multiInput.className = 'vsf-multi-input'; this.multiInput.setAttribute('aria-label', '多选编辑');
     this.multiInput.spellcheck = false;
@@ -126,8 +134,9 @@ export class FindWidget {
       if (this.positionMode === 'free') this.position = { x: initial.right - this.width, y: initial.top };
       this.layout(); this.onWidth(this.width); this.savePosition();
     });
-    this.listen(this.moveHandle, 'pointerdown', event => this.startMove(event as PointerEvent));
-    this.listen(this.moveHandle, 'keydown', event => {
+    this.listen(this.element, 'pointerdown', event => this.startMove(event as PointerEvent));
+    this.listen(this.element, 'keydown', event => {
+      if (event.target !== this.element) return;
       const key = event as KeyboardEvent;
       const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key.key];
       if (!delta || this.positionMode !== 'free' || !this.position) return;
@@ -136,17 +145,49 @@ export class FindWidget {
       this.position = { x: this.position.x + delta[0] * step, y: this.position.y + delta[1] * step };
       this.layout(); this.savePosition();
     });
-    this.observer = new ResizeObserver(() => this.layout()); this.observer.observe(host.element); this.observer.observe(host.content);
+    this.observer = new ResizeObserver(() => {
+      // 进入非文档页签时，思源可能只隐藏编辑器，不发送切换或销毁事件。
+      if (this.host && !this.host.element.getClientRects().length) this.onHostHidden();
+      else this.layout();
+    });
+    this.setHost(host);
     this.listen(window, 'resize', () => this.layout());
     this.listen(window, 'scroll', () => this.layout(), true);
     this.layout();
   }
+  setHost(host?: EditorHost) {
+    this.observer.disconnect();
+    this.host = host;
+    this.layoutRoot = document.getElementById('layouts') ?? document.querySelector<HTMLElement>('.layout');
+    if (this.layoutRoot) this.observer.observe(this.layoutRoot);
+    this.observer.observe(this.anchor);
+    if (host) this.observer.observe(host.content);
+    this.overview.replaceChildren();
+    this.overview.hidden = true;
+    this.endMatchNumber();
+    this.find.readOnly = this.replacement.readOnly = false;
+    this.buttons.get('selection')!.disabled = !host;
+  }
+  private get anchor() {
+    return this.host?.element ?? document.querySelector<HTMLElement>('.layout__center') ?? document.documentElement;
+  }
+  private panelArea() {
+    const rect = this.anchor.getBoundingClientRect();
+    const visibleEditor = this.host && rect.width > 0 && rect.height > 0;
+    // 页签切换时，旧编辑器可能已隐藏，新编辑器尚未挂载。仅保留布局，不持有旧文档。
+    if (!visibleEditor && this.lastEditorArea) return this.lastEditorArea;
+    const header = this.host ? this.host.element.querySelector('.protyle-breadcrumb') : document.getElementById('toolbar');
+    const area = { rect, top: Math.max(4, rect.top, header?.getBoundingClientRect().bottom ?? 0) + 4 };
+    if (visibleEditor) this.lastEditorArea = area;
+    return area;
+  }
   private listen(target: EventTarget, name: string, fn: EventListener, capture = false) {
     target.addEventListener(name, fn, capture); this.cleanups.push(() => target.removeEventListener(name, fn, capture));
   }
-  private button(action: Action, icon: string, title: string): HTMLButtonElement {
+  private button(action: Action, icon: string | null, title: string): HTMLButtonElement {
     const button = document.createElement('button'); button.type = 'button';
-    button.className = `vsf-button codicon codicon-${icon}`; button.title = title;
+    button.className = 'vsf-button'; button.title = title;
+    if (icon) button.classList.add('codicon', `codicon-${icon}`);
     button.dataset.action = action; button.setAttribute('aria-label', title.split('（')[0]);
     button.onclick = () => this.onAction(action); this.buttons.set(action, button);
     button.addEventListener('pointerdown', event => event.preventDefault());
@@ -165,28 +206,72 @@ export class FindWidget {
   private controls(field: HTMLElement) {
     const controls = document.createElement('div'); controls.className = 'vsf-controls'; field.append(controls); return controls;
   }
-  private maxWidth() { return this.positionMode === 'free' ? Math.max(1, innerWidth - 16) : Math.max(250, this.host.element.getBoundingClientRect().width - 40); }
-  private resizeLimit(right: number) { return this.positionMode === 'free' ? Math.min(this.maxWidth(), right - 8) : this.maxWidth(); }
+  private dragBounds() {
+    // .layout 位于四边停靠栏之间。取它和可见窗口的交集，兼容没有该容器的宿主。
+    const rect = this.layoutRoot?.getClientRects()[0];
+    const left = Math.max(0, Math.ceil(rect?.left ?? 0));
+    const top = Math.max(0, Math.ceil(rect?.top ?? 0));
+    const right = Math.min(innerWidth, Math.floor(rect?.right ?? innerWidth));
+    const bottom = Math.min(innerHeight, Math.floor(rect?.bottom ?? innerHeight));
+    const inset = 8;
+    return {
+      left: left + inset, top: top + inset,
+      width: Math.max(1, right - left - 2 * inset),
+      height: Math.max(1, bottom - top - 2 * inset),
+    };
+  }
+  private maxWidth(available = this.panelArea().rect.width, bounds = this.dragBounds()) {
+    return this.positionMode === 'free' ? bounds.width : Math.max(250, Math.min(available, innerWidth) - 40);
+  }
+  private resizeLimit(right: number) {
+    if (this.positionMode === 'fixed') return this.maxWidth();
+    const bounds = this.dragBounds();
+    return Math.max(1, Math.min(bounds.width, right - bounds.left));
+  }
   private finishEntrance() { this.element.getAnimations().forEach(animation => animation.finish()); }
   private savePosition() {
     if (this.positionMode === 'free' && this.rememberPosition && this.position) this.onPosition({ ...this.position });
+  }
+  private updateMoveMode() {
+    const free = this.positionMode === 'free';
+    this.element.classList.toggle('vsf-free', free);
+    if (free) {
+      this.element.tabIndex = 0;
+      this.element.setAttribute('aria-description', '拖动空白处或用方向键移动，按住 Shift 加速。');
+    } else {
+      this.element.removeAttribute('tabindex');
+      this.element.removeAttribute('aria-description');
+    }
   }
   setPositionSettings(settings: Pick<Settings, 'positionMode' | 'rememberPosition'>, saved?: WidgetPosition) {
     if (this.disposed) return;
     this.stopDrag?.(); this.savePosition();
     if (settings.positionMode !== this.positionMode) this.position = settings.positionMode === 'free' && settings.rememberPosition && saved ? { ...saved } : undefined;
     this.positionMode = settings.positionMode; this.rememberPosition = settings.rememberPosition;
-    this.moveHandle.hidden = this.positionMode !== 'free'; this.element.classList.toggle('vsf-free', this.positionMode === 'free');
+    this.updateMoveMode();
     this.layout(); this.savePosition();
   }
   private startMove(pointer: PointerEvent) {
+    this.draggedFromCounter = false;
     if (this.positionMode !== 'free' || pointer.button !== 0 || !pointer.isPrimary) return;
+    const target = pointer.target;
+    // 只从面板、行间留白和计数按钮的空白开始，控件及其子元素保留原生交互。
+    if (target !== this.element && target !== this.counter && !(target instanceof Element && target.classList.contains('vsf-row'))) return;
     pointer.preventDefault(); this.finishEntrance();
-    const initial = this.element.getBoundingClientRect(); this.element.classList.add('vsf-moving');
-    this.trackDrag(this.moveHandle, pointer, event => {
-      this.position = { x: initial.left + event.clientX - pointer.clientX, y: initial.top + event.clientY - pointer.clientY };
+    const initial = this.element.getBoundingClientRect();
+    let moved = false;
+    this.trackDrag(target === this.counter ? this.counter : this.element, pointer, event => {
+      const dx = event.clientX - pointer.clientX, dy = event.clientY - pointer.clientY;
+      if (!moved && Math.hypot(dx, dy) < 3) return;
+      moved = true;
+      this.draggedFromCounter = target === this.counter;
+      this.element.classList.add('vsf-moving');
+      this.position = { x: initial.left + dx, y: initial.top + dy };
       this.layout();
-    }, () => { this.element.classList.remove('vsf-moving'); this.savePosition(); });
+    }, () => {
+      this.element.classList.remove('vsf-moving');
+      if (moved) this.savePosition();
+    });
   }
   private trackDrag(target: HTMLElement, pointer: PointerEvent, move: (event: PointerEvent) => void, finish: () => void) {
     this.stopDrag?.();
@@ -204,11 +289,10 @@ export class FindWidget {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) target.addEventListener(type, onEnd);
   }
   setExpanded(open: boolean) {
-    this.replaceOpen = open && !this.host.readonly; this.replaceRow.hidden = !this.replaceOpen;
+    this.replaceOpen = open && !this.host?.readonly; this.replaceRow.hidden = !this.replaceOpen;
     const button = this.buttons.get('toggleReplace')!;
-    button.classList.toggle('codicon-chevron-right', !this.replaceOpen); button.classList.toggle('codicon-chevron-down', this.replaceOpen);
-    button.setAttribute('aria-expanded', String(this.replaceOpen)); button.disabled = this.host.readonly;
-    button.title = this.replaceOpen ? '收起替换' : '展开替换'; this.layout();
+    button.setAttribute('aria-expanded', String(this.replaceOpen)); button.disabled = !!this.host?.readonly;
+    button.title = this.replaceOpen ? '收起替换' : '展开替换'; button.setAttribute('aria-label', button.title); this.layout();
   }
   setTheme(theme: string) {
     this.element.dataset.theme = theme;
@@ -248,15 +332,15 @@ export class FindWidget {
   update(index: number, total: number, busy: boolean, loop: boolean, error = '') {
     if (this.editingMatchNumber && (busy || index !== this.matchIndex || total !== this.matchTotal)) this.endMatchNumber(document.activeElement === this.matchNumber);
     this.matchIndex = index; this.matchTotal = total;
-    this.counter.textContent = busy ? '搜索中…' : total ? `${index < 0 ? '?' : index + 1} / ${total}` : '无结果';
+    this.counterLabel.textContent = !this.host ? '无文档' : busy ? '搜索中…' : total ? `${index < 0 ? '?' : index + 1} / ${total}` : '无结果';
     this.counter.disabled = !total || busy;
     this.buttons.get('previous')!.disabled = busy || !total || (!loop && index <= 0);
     this.buttons.get('next')!.disabled = busy || !total || (!loop && index >= total - 1);
-    for (const action of ['replace', 'replaceAll'] as const) this.buttons.get(action)!.disabled = busy || !this.find.value || this.host.readonly || !!error;
-    this.element.classList.toggle('vsf-no-results', !!this.find.value && !total && !busy);
+    for (const action of ['replace', 'replaceAll'] as const) this.buttons.get(action)!.disabled = !this.host || busy || !this.find.value || this.host.readonly || !!error;
+    this.element.classList.toggle('vsf-no-results', !!this.host && !!this.find.value && !total && !busy);
     this.find.setAttribute('aria-invalid', String(!!error));
     this.setMessage(error);
-    if (!busy) this.announce.textContent = error || (total ? `共 ${total} 个匹配，当前第 ${index + 1} 个。` : '没有找到匹配。');
+    if (!busy) this.announce.textContent = !this.host ? '打开文档后自动搜索。' : error || (total ? `共 ${total} 个匹配，当前第 ${index + 1} 个。` : '没有找到匹配。');
   }
   setMessage(message: string) { this.message.textContent = message; this.message.hidden = !message; this.layout(); }
   focusFind(select = true) { this.find.focus({ preventScroll: true }); if (select) this.find.select(); }
@@ -266,23 +350,29 @@ export class FindWidget {
   }
   layout() {
     if (this.disposed) return;
-    const rect = this.host.element.getBoundingClientRect();
-    const breadcrumb = this.host.element.querySelector('.protyle-breadcrumb')?.getBoundingClientRect();
-    const width = Math.min(this.width, this.maxWidth());
+    const { rect, top } = this.panelArea();
+    const bounds = this.dragBounds();
+    const limit = this.maxWidth(rect.width, bounds);
+    const width = Math.min(this.width, limit);
+    this.element.style.setProperty('--vsf-height-limit', `${bounds.height}px`);
     this.element.style.width = `${width}px`; this.viewport.style.width = `${width + 24}px`;
-    this.element.classList.toggle('vsf-narrow', this.maxWidth() < 390);
+    this.element.classList.toggle('vsf-narrow', limit < 390);
     const findWidth = this.find.parentElement!.getBoundingClientRect().width;
     const replaceField = this.replacement.parentElement!;
     replaceField.style.flex = `0 0 ${findWidth}px`;
     this.fit(this.find); if (this.replaceOpen) this.fit(this.replacement);
-    const top = Math.max(4, breadcrumb?.bottom ?? rect.top) + 4;
-    const right = Math.max(12, window.innerWidth - rect.right + 18);
+    const right = Math.max(12, innerWidth - rect.right + 18);
     if (this.positionMode === 'free') {
       const desired = this.position ?? { x: innerWidth - right - width, y: top };
-      this.position = { x: Math.max(8, Math.min(desired.x, innerWidth - width - 8)), y: Math.max(8, Math.min(desired.y, innerHeight - this.element.offsetHeight - 8)) };
+      const height = this.element.getBoundingClientRect().height;
+      this.position = {
+        x: Math.max(bounds.left, Math.min(desired.x, bounds.left + bounds.width - width)),
+        y: Math.max(bounds.top, Math.min(desired.y, bounds.top + bounds.height - height)),
+      };
       this.viewport.style.left = `${this.position.x - 12}px`; this.viewport.style.top = `${this.position.y - 4}px`; this.viewport.style.right = 'auto';
     } else {
-      this.viewport.style.left = 'auto'; this.viewport.style.top = `${top - 4}px`; this.viewport.style.right = `${right - 12}px`;
+      const visibleTop = Math.max(8, Math.min(top, innerHeight - this.element.offsetHeight - 8));
+      this.viewport.style.left = 'auto'; this.viewport.style.top = `${visibleTop - 4}px`; this.viewport.style.right = `${right - 12}px`;
     }
     this.overview.style.top = `${Math.max(0, rect.top)}px`; this.overview.style.height = `${Math.max(0, rect.height)}px`;
     this.overview.style.left = `${rect.right - 10}px`;

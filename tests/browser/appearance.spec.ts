@@ -3,7 +3,7 @@ import { expect, test, type Locator } from '@playwright/test';
 const sashColor = (sash: Locator) => sash.evaluate(element => getComputedStyle(element, '::before').backgroundColor);
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('vsf-demo', JSON.stringify({ settings: { seed: 'never' } })));
+  await page.addInitScript(() => localStorage.setItem('vsf-demo', JSON.stringify({ settings: { seed: 'never', positionMode: 'fixed' } })));
   await page.goto('/');
 });
 
@@ -17,13 +17,15 @@ test('展开布局对齐参考截图，结果计数从左侧起排', async ({ pa
       const rect = element.querySelector(selector)!.getBoundingClientRect();
       return { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
     };
-    return { width: origin.width, height: origin.height, find: box('.vsf-find-row .vsf-field'), replace: box('.vsf-replace-row .vsf-field'), toggle: box('.vsf-expand'), close: box('.vsf-close') };
+    const sash = element.querySelector('.vsf-sash')!;
+    const visibleSashRight = box('.vsf-sash').x + parseFloat(getComputedStyle(sash, '::before').width);
+    return { width: origin.width, height: origin.height, visibleSashRight, find: box('.vsf-find-row .vsf-field'), replace: box('.vsf-replace-row .vsf-field'), toggle: box('.vsf-expand'), close: box('.vsf-close') };
   });
   // 参考图约为 150% 比例，以下坐标还原到 CSS px；允许亚像素舍入。
   expect(geometry.width).toBe(419); expect(geometry.height).toBe(62);
   expect(geometry.find).toEqual({ x: 27, y: 4, width: 216, height: 25 });
   expect(geometry.replace).toEqual({ x: 27, y: 32, width: 216, height: 25 });
-  expect(geometry.toggle.x + geometry.toggle.width / 2).toBeCloseTo(14, 0);
+  expect(geometry.toggle.x + geometry.toggle.width / 2).toBe((geometry.visibleSashRight + geometry.find.x) / 2);
   expect(geometry.toggle.y + geometry.toggle.height / 2).toBeCloseTo(31, 0);
   expect(geometry.close.x + geometry.close.width / 2).toBeCloseTo(403, 0);
   const find = page.getByRole('textbox', { name: '查找', exact: true });
@@ -38,7 +40,71 @@ test('展开布局对齐参考截图，结果计数从左侧起排', async ({ pa
   }
   await page.locator('.vsf-expand').click();
   expect((await widget.boundingBox())!.height).toBe(34);
+  await expect(page.locator('.vsf-expand')).toHaveCSS('position', 'static');
 });
+
+test('拖动栏和按钮宽度变化时，图标容器保持居中，箭头的视觉偏移随展开旋转', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('#find').click();
+  const toggle = page.locator('.vsf-expand');
+  await page.addStyleTag({ content: '.vsf-widget{--vsf-sash-width:5px;grid-template-columns:29px minmax(0,1fr)}.vsf-widget .vsf-expand{width:20px}' });
+  for (const mode of ['fixed', 'free']) {
+    await page.getByRole('combobox', { name: '悬浮框位置' }).selectOption(mode);
+    for (const expanded of [false, true]) {
+      await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
+      const offsets = await toggle.evaluate(button => {
+        const sash = document.querySelector('.vsf-sash')!;
+        const left = sash.getBoundingClientRect().left + parseFloat(getComputedStyle(sash, '::before').width);
+        const right = document.querySelector('.vsf-field')!.getBoundingClientRect().left;
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector('svg')!.getBoundingClientRect();
+        const arrow = button.querySelector('path')!.getBoundingClientRect();
+        const centerX = (left + right) / 2, centerY = (box.top + box.bottom) / 2;
+        return {
+          buttonX: (box.left + box.right) / 2 - centerX,
+          iconX: (icon.left + icon.right) / 2 - centerX,
+          iconY: (icon.top + icon.bottom) / 2 - centerY,
+          arrowX: (arrow.left + arrow.right) / 2 - centerX,
+          arrowY: (arrow.top + arrow.bottom) / 2 - centerY,
+        };
+      });
+      expect(offsets.buttonX).toBeCloseTo(0, 1);
+      expect(offsets.iconX).toBeCloseTo(0, 1);
+      expect(offsets.iconY).toBeCloseTo(0, 1);
+      // 图形沿箭头方向偏移 1.25 像素，展开后由向右变为向下。
+      expect(offsets.arrowX).toBeCloseTo(expanded ? 0 : 1.25, 1);
+      expect(offsets.arrowY).toBeCloseTo(expanded ? 1.25 : 0, 1);
+      await toggle.click();
+    }
+  }
+});
+
+for (const { theme, label, normal, focused } of [
+  { theme: 'light', label: '浅色', normal: 'rgb(206, 206, 206)', focused: 'rgb(144, 144, 144)' },
+  { theme: 'dark', label: '深色', normal: 'rgb(60, 60, 60)', focused: 'rgb(128, 128, 128)' },
+]) {
+  test(`${label}主题下查找、替换和匹配序号共用灰色焦点边框`, async ({ page }) => {
+    await page.locator('#theme').selectOption(theme);
+    await page.locator('#replace').click();
+    const find = page.locator('.vsf-find-row .vsf-field');
+    const replace = page.locator('.vsf-replace-row .vsf-field');
+    const number = page.locator('.vsf-match-number');
+    await find.locator('textarea').fill('hello');
+    await expect(find).toHaveCSS('border-color', focused);
+    await expect(replace).toHaveCSS('border-color', normal);
+    await replace.locator('textarea').focus();
+    await expect(find).toHaveCSS('border-color', normal);
+    await expect(replace).toHaveCSS('border-color', focused);
+    await page.locator('.vsf-count').click();
+    await expect(replace).toHaveCSS('border-color', normal);
+    await expect(number).toHaveCSS('border-color', focused);
+    await number.fill('0');
+    await number.press('Enter');
+    await expect(number).toHaveCSS('border-color', 'rgb(248, 81, 73)');
+    await number.fill('1');
+    await expect(number).toHaveCSS('border-color', focused);
+  });
+}
 
 test('左侧拖动栏悬停高亮，拖动离开栏位后保持高亮并固定右边界', async ({ page }) => {
   await page.locator('#replace').click();

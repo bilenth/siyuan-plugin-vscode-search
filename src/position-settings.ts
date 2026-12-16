@@ -20,7 +20,7 @@ export function createPositionSettings(state: PersistedState, changed: () => voi
     changed();
   };
   return [
-    { title: '悬浮框位置', description: '默认固定在当前编辑器右上角；自由模式可通过顶部拖动条移动。', actionElement: mode },
-    { title: '记住上次位置', description: '仅自由模式生效。开启后在当前工作空间记住位置；关闭后每次打开从右上角开始。', actionElement: remember },
+    { title: '悬浮框位置', description: '默认拖动悬浮框空白处即可移动，也可固定在当前编辑器右上角。', actionElement: mode },
+    { title: '记住上次位置', description: '默认开启，仅自由拖动时生效。关闭后每次打开从右上角开始。', actionElement: remember },
   ];
 }

@@ -9,35 +9,50 @@ export async function api<T>(url: string, data: unknown): Promise<T> {
   return response.data;
 }
 
-export function activeEditor(hint?: IProtyle): Protyle | undefined {
-  const editors = getAllEditor().filter(editor => editor.protyle.wysiwyg && editor.protyle.block.rootID && editor.protyle.element.isConnected &&
-    !editor.protyle.element.closest('.fn__none') && editor.protyle.element.getBoundingClientRect().width > 0);
-  if (hint) {
-    const exact = editors.find(editor => editor.protyle === hint || editor.protyle.element === hint.element);
-    if (exact) return exact;
-  }
+export function activeEditor(hint?: IProtyle, exclude?: IProtyle): Protyle | undefined {
+  // getAllEditor 还会返回全局搜索、反链和弹窗中的预览编辑器。
+  const activePane = document.querySelector('.layout__wnd--active');
+  const editors = getAllEditor().filter(editor => {
+    const p = editor?.protyle;
+    return p && p !== exclude && p.wysiwyg?.element.isConnected && p.block.rootID &&
+      p.element.isConnected && !p.element.closest('.fn__none, .b3-dialog, .block__popover, .sy__backlink, .search__preview') &&
+      p.element.getBoundingClientRect().width > 0;
+  });
+  const exact = hint && editors.find(editor => editor.protyle === hint);
+  if (exact) return exact;
+  // 分屏切换后，浏览器选区仍可能留在之前的窗格中。
+  const visible = activePane ? editors.filter(editor => activePane.contains(editor.protyle.element)) : editors;
   const selection = window.getSelection()?.anchorNode;
-  return editors.find(editor => editor.protyle.element.contains(document.activeElement)) ??
-    editors.find(editor => selection && editor.protyle.wysiwyg?.element.contains(selection)) ??
-    editors.find(editor => editor.protyle.element.closest('.layout__wnd--active')) ?? editors[0];
+  return visible.find(editor => editor.protyle.element.contains(document.activeElement)) ??
+    visible.find(editor => selection && editor.protyle.wysiwyg?.element.contains(selection)) ?? visible[0];
 }
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export class SiyuanHost implements EditorHost {
   readonly rootId: string;
+  readonly element: HTMLElement;
+  readonly content: HTMLElement;
+  private disposed = false;
   constructor(readonly editor: Protyle) {
     if (!editor.protyle.block.rootID || !editor.protyle.wysiwyg) throw new Error('当前编辑器不支持正文查找。');
     this.rootId = editor.protyle.block.rootID;
+    this.element = editor.protyle.element;
+    this.content = editor.protyle.wysiwyg.element;
   }
-  get element() { return this.editor.protyle.element; }
-  get content() { return this.editor.protyle.wysiwyg!.element; }
-  get readonly() { return this.editor.protyle.disabled || !this.element.isConnected || this.editor.protyle.block.rootID !== this.rootId; }
+  dispose() { this.disposed = true; }
+  private get current() {
+    return !this.disposed && this.content.isConnected && !this.element.closest('.fn__none') &&
+      this.editor.protyle.block.rootID === this.rootId && this.editor.protyle.wysiwyg?.element === this.content;
+  }
+  get readonly() { return this.editor.protyle.disabled || !this.current; }
 
   async snapshot(): Promise<DocumentSnapshot> {
     await this.editor.flushPendingTransactions?.();
+    if (!this.current) throw new Error('当前文档已切换。');
     // getDoc 是视图加载接口，可能省略折叠内容。文档根块 DOM 包含完整的块树。
     const response = await api<{ dom: string }>('/api/block/getBlockDOM', { id: this.rootId });
+    if (!this.current) throw new Error('当前文档已切换。');
     if (!response.dom) throw new Error('无法读取当前文档内容。');
     const container = document.createElement('div'); container.innerHTML = response.dom;
     // 兼容没有 flushPendingTransactions 的旧版：搜索可以看到本地尚未提交的文本。
@@ -56,6 +71,7 @@ export class SiyuanHost implements EditorHost {
     const intended = prepareEdits(snapshot, edits);
     await this.editor.flushPendingTransactions?.();
     const doms = await api<Record<string, string>>('/api/block/getBlockDOMs', { ids: intended.map(update => update.id) });
+    if (this.readonly) throw new Error('当前文档已关闭或变为只读，本次未修改内容。');
     const updates = intended.flatMap(update => {
       if (!doms[update.id]) throw new Error('有匹配块已被删除，请重新搜索。');
       const fresh = snapshotFromHtml(this.rootId, doms[update.id]);
@@ -87,14 +103,17 @@ export class SiyuanHost implements EditorHost {
   }
 
   async reveal(blockId: string) {
+    if (!this.current) return;
     const selector = `[data-node-id="${CSS.escape(blockId)}"]`;
     let element = this.content.querySelector<HTMLElement>(selector);
     if (!element || !element.getClientRects().length) {
       await api('/api/block/unfoldBlock', { id: blockId });
+      if (!this.current) return;
       const scroll = this.editor.protyle.scroll;
       if (scroll?.updateIndex) await scroll.updateIndex(this.editor.protyle, blockId);
       else this.editor.reload(false);
       for (let i = 0; i < 30; i++) {
+        if (!this.current) return;
         element = this.content.querySelector<HTMLElement>(selector);
         if (element?.getClientRects().length) break;
         await pause(50);

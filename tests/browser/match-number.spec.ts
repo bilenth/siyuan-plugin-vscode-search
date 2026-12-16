@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('vsf-demo', JSON.stringify({ settings: { seed: 'never' } })));
+  await page.addInitScript(() => localStorage.setItem('vsf-demo', JSON.stringify({ settings: { seed: 'never', positionMode: 'fixed' } })));
   await page.goto('/');
   await page.locator('[data-node-id="p1"] [contenteditable]').evaluate(element => {
     element.textContent = Array.from({ length: 24 }, (_, i) => `Wire ${i + 1}`).join('，');

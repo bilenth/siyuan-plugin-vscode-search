@@ -30,7 +30,7 @@ export const DEFAULT_OPTIONS: SearchOptions = {
   matchCase: false, wholeWord: false, regex: false, preserveCase: false,
 };
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'auto', positionMode: 'fixed', rememberPosition: false, findOnType: true, cursorMoveOnType: true,
+  theme: 'auto', positionMode: 'free', rememberPosition: true, findOnType: true, cursorMoveOnType: true,
   seed: 'always', autoSelection: 'never', loop: true, closeOnResult: false,
   history: true, replaceHistory: true, interceptShortcuts: true, overview: true,
 };
@@ -79,4 +79,5 @@ export interface EditorHost {
   undo?(): void | Promise<void>;
   redo?(): void | Promise<void>;
   onChange(listener: () => void): () => void;
+  dispose?(): void;
 }

@@ -18,7 +18,7 @@ export async function copyStatic() {
   // 思源以内联 style 加载 index.css，相对 URL 不会以插件目录为基准。
   const embeddedStyles = styles.replace("url('./codicon.ttf')", `url('data:font/ttf;base64,${font.toString('base64')}')`);
   const icons = await readFile(path.join(root, 'node_modules/@vscode/codicons/dist/codicon.css'), 'utf8');
-  const names = ['chevron-right', 'chevron-down', 'case-sensitive', 'whole-word', 'regex', 'preserve-case', 'selection', 'replace', 'replace-all', 'arrow-up', 'arrow-down', 'close'];
+  const names = ['case-sensitive', 'whole-word', 'regex', 'preserve-case', 'selection', 'replace', 'replace-all', 'arrow-up', 'arrow-down', 'close'];
   const definitions = icons.split('\n').filter(line => names.some(name => line.startsWith(`.codicon-${name}:before`))).map(line => `.vsf-widget ${line}`).join('\n');
   await writeFile(path.join(out, 'index.css'), `${embeddedStyles}\n${definitions}\n`);
   await copyFile(path.join(root, 'node_modules/@vscode/codicons/dist/codicon.ttf'), path.join(out, 'codicon.ttf'));

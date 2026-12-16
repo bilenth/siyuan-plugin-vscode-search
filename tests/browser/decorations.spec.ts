@@ -20,11 +20,12 @@ test('思源内联加载样式时所有按钮图标仍可用', async ({ page }) 
     catch { return ['error']; }
   });
   expect(font).toEqual(['loaded']);
-  const icons = await page.locator('.vsf-button').evaluateAll(buttons => buttons.map(button => {
+  await expect(page.locator('.vsf-expand svg path')).toBeVisible();
+  const icons = await page.locator('.vsf-button.codicon').evaluateAll(buttons => buttons.map(button => {
     const style = getComputedStyle(button, '::before');
     return { content: style.content, family: style.fontFamily };
   }));
-  expect(icons).toHaveLength(11);
+  expect(icons).toHaveLength(10);
   for (const icon of icons) {
     expect(icon.content).toMatch(/[\ue000-\uf8ff]/u);
     expect(icon.family).toContain('vsf-codicon');
@@ -95,8 +96,16 @@ test('表格当前行限定在单元格内，滚动时裁剪并清除不可见�
   await expect(page.locator('.vsf-count')).toHaveText('1 / 1');
   const lines = page.locator('.vsf-current-line'); await expect(lines).toHaveCount(1);
   const cell = page.getByRole('cell', { name: '待处理', exact: true });
-  await expect.poll(async () => Math.abs((await lines.boundingBox())!.x - (await cell.boundingBox())!.x)).toBeLessThan(1);
-  expect((await lines.boundingBox())!.width).toBeCloseTo((await cell.boundingBox())!.width, 0);
+  // 滚动定位会重建高亮节点，在同一帧读取单元格和高亮的位置。
+  await expect(async () => {
+    const boxes = await cell.evaluate(element => ({
+      cell: element.getBoundingClientRect().toJSON(),
+      line: document.querySelector('.vsf-current-line')?.getBoundingClientRect().toJSON(),
+    }));
+    expect(boxes.line).toBeDefined();
+    expect(Math.abs(boxes.line.x - boxes.cell.x)).toBeLessThan(1);
+    expect(boxes.line.width).toBeCloseTo(boxes.cell.width, 0);
+  }).toPass({ timeout: 5000 });
   const scroll = page.locator('.protyle-content');
   const initial = await scroll.evaluate(element => element.scrollTop);
   await scroll.evaluate(element => {

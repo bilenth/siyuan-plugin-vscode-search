@@ -23,20 +23,20 @@ export class FindController {
   private suppressChanges = false;
   private timer?: ReturnType<typeof setTimeout>;
   private historyTimer?: ReturnType<typeof setTimeout>;
-  private unsubscribe: () => void;
   private cleanups: (() => void)[] = [];
   private searcher: SearchClient;
-  private decorations: Decorations;
+  private decorations?: Decorations;
   private historyIndex = [-1, -1];
   private historyDraft = ['', ''];
   private editQueue: Promise<void> = Promise.resolve();
   private chord = 0;
   private error = '';
 
-  constructor(readonly host: EditorHost, readonly state: PersistedState, workerUrl: string,
-    private persist: () => void, private onClose: () => void) {
-    this.searcher = new SearchClient(workerUrl); this.decorations = new Decorations(host);
-    this.view = new FindWidget(host, state);
+  constructor(readonly host: EditorHost | undefined, readonly state: PersistedState, workerUrl: string,
+    private persist: () => void, private onClose: () => void, view?: FindWidget) {
+    this.searcher = new SearchClient(workerUrl);
+    this.view = view ?? new FindWidget(host, state);
+    view?.setHost(host);
     this.view.onAction = action => this.run(() => this.action(action));
     this.view.onInput = replace => {
       this.historyIndex[replace ? 1 : 0] = -1;
@@ -47,27 +47,50 @@ export class FindController {
     this.view.onPosition = position => { if (state.settings.rememberPosition) { state.position = position; this.persist(); } };
     this.view.onMatchNumber = value => this.run(() => this.jumpToMatch(value));
     this.view.onLayout = () => this.paint();
-    this.unsubscribe = host.onChange(() => {
+    this.bindMultiInput();
+    if (!host) return;
+    this.decorations = new Decorations(host);
+    this.cleanups.push(host.onChange(() => {
       if (this.suppressChanges || this.disposed) return;
       this.documentVersion++;
       this.multi = []; this.queueSearch(true);
-    });
+    }));
     this.listen(document, 'selectionchange', () => {
       if (this.snapshot && host.content.contains(window.getSelection()?.anchorNode ?? null)) {
         this.lastSelection = selectionSpan(this.snapshot, host.content);
       }
     });
     this.listen(host.content, 'pointerdown', () => { this.multi = []; this.paint(); });
-    this.bindMultiInput();
   }
 
   async open(replace = false, useSelection = true, focus = true) {
+    this.view.setExpanded(replace);
+    this.busy = !!this.host;
+    this.render();
+    if (!this.host) {
+      if (focus) this.refocus(replace);
+      return;
+    }
     const version = this.documentVersion;
-    this.snapshot = await this.host.snapshot(); if (this.disposed) return;
+    const generation = ++this.generation;
+    const initialQuery = this.view.find.value;
+    let snapshot: DocumentSnapshot;
+    try {
+      snapshot = await this.host.snapshot();
+    } catch (error) {
+      if (this.disposed || generation !== this.generation) return;
+      this.busy = false;
+      this.error = error instanceof Error ? error.message : '读取文档失败。';
+      this.render();
+      if (focus) this.view.focusFind();
+      return;
+    }
+    if (this.disposed || generation !== this.generation) return;
+    this.snapshot = snapshot;
     this.snapshotVersion = version;
     this.lastSelection = selectionSpan(this.snapshot, this.host.content);
     const selected = this.lastSelection ? this.snapshot.text.slice(this.lastSelection.start, this.lastSelection.end) : '';
-    if (useSelection && this.state.settings.seed !== 'never') {
+    if (useSelection && initialQuery === this.view.find.value && this.state.settings.seed !== 'never') {
       let seed = selected && !selected.includes('\n') ? selected : '';
       if (!selected && !replace && this.state.settings.seed === 'always' && this.lastSelection) {
         const offset = this.lastSelection.start;
@@ -77,17 +100,16 @@ export class FindController {
       }
       if (seed) this.view.find.value = this.state.options.regex ? escapeRegex(seed) : seed;
     }
-    if (selected && (this.state.settings.autoSelection === 'always' || (this.state.settings.autoSelection === 'multiline' && selected.includes('\n')))) {
+    if (useSelection && selected && (this.state.settings.autoSelection === 'always' || (this.state.settings.autoSelection === 'multiline' && selected.includes('\n')))) {
       this.scopes = [this.lastSelection!];
     }
-    this.view.setExpanded(replace);
     this.view.setOptions(this.state.options, this.scopes.length > 0);
-    if (focus) { if (replace && selected) this.view.focusReplace(); else this.view.focusFind(); }
+    if (focus) { if (this.view.expanded && selected) this.view.focusReplace(); else this.view.focusFind(); }
     await this.refresh(false);
   }
 
   refocus(replace = false) {
-    if (replace) { this.view.setExpanded(true); if (this.view.find.value) this.view.focusReplace(); else this.view.focusFind(); }
+    if (replace) { this.view.setExpanded(true); if (this.view.expanded && this.view.find.value) this.view.focusReplace(); else this.view.focusFind(); }
     else this.view.focusFind();
   }
 
@@ -95,13 +117,14 @@ export class FindController {
     target.addEventListener(name, listener); this.cleanups.push(() => target.removeEventListener(name, listener));
   }
   private run(operation: () => void | Promise<void>) {
-    Promise.resolve().then(operation).catch(error => { if (!this.disposed) this.view.setMessage(error instanceof Error ? error.message : '操作失败，请重试。'); });
+    Promise.resolve().then(() => { if (!this.disposed) return operation(); }).catch(error => { if (!this.disposed) this.view.setMessage(error instanceof Error ? error.message : '操作失败，请重试。'); });
   }
   private queueSearch(reload: boolean) {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.run(() => this.refresh(reload)), reload ? 200 : 70);
   }
   private async refresh(reload: boolean, preferred?: number) {
+    if (this.disposed) return;
     clearTimeout(this.timer);
     const generation = ++this.generation;
     const version = this.documentVersion;
@@ -109,6 +132,7 @@ export class FindController {
     reload ||= version !== this.snapshotVersion;
     const query = this.view.find.value;
     this.state.query = query;
+    if (!this.host) { this.render(); return; }
     this.busy = true; this.error = ''; this.render();
     try {
       const snapshot = reload || !this.snapshot ? await this.host.snapshot() : this.snapshot;
@@ -128,6 +152,7 @@ export class FindController {
       if (this.current < 0 && this.matches.length) this.current = 0;
       this.busy = false; this.render();
       if (this.state.settings.cursorMoveOnType && this.current >= 0 && !this.multi.length) await this.reveal(false);
+      if (this.disposed || generation !== this.generation) return;
       clearTimeout(this.historyTimer); this.historyTimer = setTimeout(() => this.recordHistory(), 600);
     } catch (error) {
       if (generation !== this.generation || this.disposed) return;
@@ -141,7 +166,7 @@ export class FindController {
   }
   private paint() {
     if (!this.snapshot || this.disposed) return;
-    this.decorations.paint(this.snapshot, this.matches, this.current, this.scopes, this.multi);
+    this.decorations?.paint(this.snapshot, this.matches, this.current, this.scopes, this.multi);
     const overview = this.view.overview; overview.replaceChildren(); overview.hidden = !this.state.settings.overview;
     if (!overview.hidden) {
       const buckets = new Set<number>();
@@ -160,7 +185,7 @@ export class FindController {
   }
   private async reveal(select: boolean) {
     const match = this.matches[this.current]; const snapshot = this.snapshot;
-    if (!match || !snapshot) return;
+    if (!match || !snapshot || !this.host || this.disposed) return;
     const block = snapshot.blocks.find(block => block.start <= match.start && block.end >= match.start);
     if (!block) return;
     const navigation = ++this.navigation;
@@ -173,12 +198,12 @@ export class FindController {
     }
   }
   async navigate(direction: number) {
-    if (this.writing) return;
+    if (this.disposed || this.writing || !this.host) return;
     if (this.view.find.value !== this.state.query || this.busy) {
       await this.refresh(false);
       if (!this.state.settings.findOnType) return;
     }
-    if (!this.matches.length) return;
+    if (this.disposed || !this.matches.length) return;
     const next = this.current + direction;
     if (!this.state.settings.loop && (next < 0 || next >= this.matches.length)) return;
     this.current = (next + this.matches.length) % this.matches.length;
@@ -188,6 +213,7 @@ export class FindController {
     if (close) this.close();
   }
   async action(action: Action) {
+    if (this.disposed) return;
     if (action === 'close') return this.close();
     if (this.writing) return;
     if (action === 'toggleReplace') return this.view.setExpanded(!this.view.expanded);
@@ -195,6 +221,7 @@ export class FindController {
     if (action === 'replace' || action === 'replaceAll') return this.replace(action === 'replaceAll');
     if (action === 'goTo') return this.goTo();
     if (action === 'selection') {
+      if (!this.host) return;
       if (this.scopes.length) this.scopes = [];
       else if (this.lastSelection && this.lastSelection.start !== this.lastSelection.end) this.scopes = [{ ...this.lastSelection }];
       else { this.view.setMessage('请先在正文中选择要搜索的范围。'); return; }
@@ -202,9 +229,9 @@ export class FindController {
     this.persist(); await this.refresh(false);
   }
   private async replace(all: boolean) {
-    if (this.writing || this.host.readonly) return;
+    if (this.disposed || this.writing || !this.host || this.host.readonly) return;
     if (this.view.find.value !== this.state.query || this.busy) await this.refresh(false);
-    if (!this.snapshot || this.error || !this.matches.length) return;
+    if (this.disposed || !this.snapshot || this.error || !this.matches.length) return;
     const matches = all ? this.matches : [this.matches[this.current]];
     const edits = matches.map(match => ({ start: match.start, end: match.end,
       text: replacementFor(match, this.view.replacement.value, this.state.options) }));
@@ -213,13 +240,16 @@ export class FindController {
     this.view.find.readOnly = true; this.view.replacement.readOnly = true;
     try {
       await this.host.apply(this.snapshot, edits);
+      if (this.disposed) return;
       this.scopes = this.scopes.map(scope => transformSpan(scope, edits));
       await this.refresh(true, anchor);
-      this.view.announce.textContent = `已替换 ${edits.length} 处。`;
+      if (!this.disposed) this.view.announce.textContent = `已替换 ${edits.length} 处。`;
     } finally {
       this.suppressChanges = false; this.busy = false; this.writing = false;
-      this.view.find.readOnly = false; this.view.replacement.readOnly = false;
-      if (!this.disposed) this.view.update(this.current, this.matches.length, false, this.state.settings.loop, this.error);
+      if (!this.disposed) {
+        this.view.find.readOnly = false; this.view.replacement.readOnly = false;
+        this.view.update(this.current, this.matches.length, false, this.state.settings.loop, this.error);
+      }
     }
   }
   private recordHistory() {
@@ -240,7 +270,7 @@ export class FindController {
     else this.run(() => this.refresh(false));
   }
   private async goTo() {
-    if (this.writing || this.disposed) return;
+    if (!this.host || this.writing || this.disposed) return;
     if (this.busy || this.view.find.value !== this.state.query || this.documentVersion !== this.snapshotVersion) await this.refresh(this.documentVersion !== this.snapshotVersion);
     if (!this.disposed && this.matches.length) this.view.openMatchNumber(this.current, this.matches.length);
   }
@@ -260,7 +290,7 @@ export class FindController {
     if (target === this.view.matchNumber) return false;
     const inWidget = this.view.element.contains(target);
     const inMulti = target === this.view.multiInput;
-    const inEditor = this.host.content.contains(target);
+    const inEditor = this.host?.content.contains(target);
     if (!inWidget && !inMulti && !inEditor) return false;
     const mod = isMac() ? event.metaKey : event.ctrlKey;
     const extra = isMac() ? event.ctrlKey : event.metaKey;
@@ -287,7 +317,7 @@ export class FindController {
     } else if (field && key === 'enter' && !mod && !extra && !event.altKey) {
       if (target === this.view.find) operation = () => this.navigate(event.shiftKey ? -1 : 1);
       else if (!event.shiftKey) operation = () => this.replace(false);
-    } else if (field && key === 'arrowdown' && mod && !event.altKey && !extra) operation = () => this.host.focus();
+    } else if (field && key === 'arrowdown' && mod && !event.altKey && !extra) operation = () => this.host?.focus();
     else if (field && (key === 'arrowup' || key === 'arrowdown') && !mod && !extra && !event.shiftKey) {
       const input = target as HTMLTextAreaElement;
       if (event.altKey || !input.value.includes('\n') || (key === 'arrowup' ? input.selectionStart === 0 : input.selectionEnd === input.value.length)) {
@@ -308,7 +338,7 @@ export class FindController {
       else if ((key === 'l' && event.shiftKey) || key === 'f2') operation = () => this.selectFromEditor();
       else if (inMulti && (key === 'z' || key === 'y')) operation = async () => {
         const redo = key === 'y' || event.shiftKey; this.endMulti();
-        await (redo ? this.host.redo?.() : this.host.undo?.());
+        await (redo ? this.host?.redo?.() : this.host?.undo?.());
       };
     }
     if (!operation && inMulti && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'home', 'end'].includes(key)) operation = () => this.endMulti();
@@ -316,7 +346,7 @@ export class FindController {
     event.preventDefault(); event.stopImmediatePropagation(); this.run(operation); return true;
   }
   private async selectionSearch(direction: number) {
-    if (!this.snapshot) return;
+    if (!this.host || !this.snapshot) return;
     const span = selectionSpan(this.snapshot, this.host.content) ?? this.lastSelection;
     if (!span) return;
     let text = this.snapshot.text.slice(span.start, span.end);
@@ -348,6 +378,7 @@ export class FindController {
     this.chord = 0; this.focusMulti();
   }
   private focusMulti() {
+    if (!this.host || this.disposed) return;
     this.paint();
     if (this.snapshot && this.multi[0]) {
       const range = rangesForSpan(this.snapshot, this.multi[0], this.host.content)[0];
@@ -358,6 +389,7 @@ export class FindController {
     this.view.announce.textContent = `已选择 ${this.multi.length} 处，输入可同步编辑，Escape 退出多选。`;
   }
   private endMulti() {
+    if (!this.host || this.disposed) return;
     const span = this.multi[0]; this.multi = []; this.host.focus();
     if (span && this.snapshot) {
       const range = rangesForSpan(this.snapshot, span, this.host.content)[0];
@@ -389,7 +421,7 @@ export class FindController {
   }
   private enqueueMulti(text: string, type: string) {
     this.editQueue = this.editQueue.then(async () => {
-      if (this.disposed || !this.snapshot || !this.multi.length) return;
+      if (this.disposed || !this.host || !this.snapshot || !this.multi.length) return;
       const edits = this.multi.map(span => {
         let { start, end } = span;
         if (start === end && type === 'deleteContentBackward') {
@@ -401,6 +433,7 @@ export class FindController {
       this.suppressChanges = true; this.busy = true;
       try {
         await this.host.apply(this.snapshot, edits);
+        if (this.disposed) return;
         let delta = 0;
         this.multi = edits.map(edit => {
           const position = edit.start + delta + edit.text.length; delta += edit.text.length - (edit.end - edit.start);
@@ -411,13 +444,20 @@ export class FindController {
       } finally { this.suppressChanges = false; this.busy = false; }
     }).catch(error => { if (!this.disposed) this.view.setMessage(error instanceof Error ? error.message : '多选编辑失败。'); });
   }
-  close() { if (this.disposed) return; this.recordHistory(); this.host.focus(); this.destroy(true); this.onClose(); }
-  destroy(animate = false) {
+  close() {
+    if (this.disposed) return;
+    this.state.query = this.view.find.value;
+    this.recordHistory(); this.host?.focus(); this.destroy(true); this.onClose();
+  }
+  // 文档切换仅结束当前搜索，复用输入框、光标、展开状态和临时拖动位置。
+  detach() {
     this.disposed = true; this.generation++; this.navigation++;
     clearTimeout(this.timer); clearTimeout(this.historyTimer);
-    this.searcher.dispose(); this.unsubscribe(); this.cleanups.forEach(fn => fn());
-    this.decorations.clear(); this.view.destroy(animate);
+    this.searcher.dispose(); this.cleanups.forEach(fn => fn()); this.host?.dispose?.();
+    this.decorations?.clear();
+    return this.view;
   }
+  destroy(animate = false) { this.detach().destroy(animate); }
 }
 
 function transformSpan(span: Span, edits: TextEdit[]): Span {
