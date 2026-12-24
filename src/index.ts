@@ -20,7 +20,14 @@ export default class VSCodeSearchPlugin extends Plugin {
     this.unloaded = false;
     this.state = restoreState(await this.loadData('settings.json').catch(() => null));
     if (this.unloaded) return;
-    this.addIcons('<symbol id="iconVSCodeFind" viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 4.9 12l5 5 1.4-1.4-5-5A7 7 0 0 0 10 3Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z"/></symbol>');
+    // 图标只描边，透出顶栏及按钮悬停时的背景。
+    this.addIcons(`<symbol id="iconVSCodeFind" viewBox="0 0 32 32">
+      <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M7 2h12l9 9v16a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3Z"/>
+        <circle cx="14.5" cy="14.5" r="5.5"/>
+        <path d="m18.5 18.5 4.5 4.5"/>
+      </g>
+    </symbol>`);
     this.addTopBar({ icon: 'iconVSCodeFind', title: '页内搜索', position: 'right', callback: () => this.launch(false, activeEditor()) });
     for (const replace of [false, true]) {
       const langKey = replace ? 'openReplace' : 'openFind';

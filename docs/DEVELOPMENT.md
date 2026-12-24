@@ -123,7 +123,7 @@ npm run package
 `npm run package` 会重新构建，并生成：
 
 ```text
-artifacts/siyuan-plugin-vscode-search-1.0.2.zip
+artifacts/siyuan-plugin-vscode-search-1.0.3.zip
 artifacts/package.zip
 ```
 
@@ -159,12 +159,12 @@ docs/research/vscode-find-replace-checklist-2026-12-08.md
    ```bash
    git init -b main
    git add .
-   git commit -m "发布 1.0.2 更新"
+   git commit -m "发布 1.0.3 更新"
    git remote add origin git@github.com:bilenth/siyuan-plugin-vscode-search.git
    git push -u origin main
    ```
 
-4. 在仓库的 **Releases → Draft a new release** 中，以最新的 `main` 提交创建与 `plugin.json.version` 一致的标签，标题可填写「页内搜索 1.0.2」。上传 `artifacts/package.zip`，发布为正式的 **Latest Release**；不要勾选预发布，也不要停留在草稿。附件文件名必须是 `package.zip`，不能使用 GitHub 自动生成的源码 ZIP 代替。
+4. 在仓库的 **Releases → Draft a new release** 中，以最新的 `main` 提交创建与 `plugin.json.version` 一致的标签，标题可填写「页内搜索 1.0.3」。上传 `artifacts/package.zip`，发布为正式的 **Latest Release**。不要勾选预发布，也不要停留在草稿。附件文件名必须是 `package.zip`，不能使用 GitHub 自动生成的源码 ZIP 代替。
 5. 首次上架时 Fork [siyuan-note/bazaar](https://github.com/siyuan-note/bazaar)，在根目录 `plugins.txt` 中新增一行 `bilenth/siyuan-plugin-vscode-search`，向该仓库 `main` 分支提交 Pull Request（合并请求），按其模板填写说明。待检查、审核和合并后，集市索引会更新；必要时重启思源刷新列表。
 
 提交上架 PR 的账号须为作者或获得作者授权；项目使用的许可证及随包资源应允许集市再分发。首次上架需要审核。检查失败时根据原 PR 的反馈修正，不要重复创建 PR。

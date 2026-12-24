@@ -69,8 +69,10 @@ test('无效序号不跳转或增高，负数及三位数仍可定位', async ({
   await number.fill('-1'); await expect(number).toHaveAttribute('aria-invalid', 'false');
   await number.press('Enter'); await expect(counter).toHaveText('24 / 24');
   await page.locator('[data-node-id="p1"] [contenteditable]').evaluate(element => { element.textContent = 'Wire '.repeat(124); });
-  await expect(counter).toContainText('/ 124');
-  await counter.click(); await number.fill('120'); await number.press('Enter');
+  await expect(counter).toHaveText('24 / 24');
+  await counter.click();
+  await expect(page.locator('.vsf-count-total')).toHaveText('/ 124');
+  await number.fill('120'); await number.press('Enter');
   await expect(counter).toHaveText('120 / 124');
 });
 
@@ -79,7 +81,7 @@ test('正文变化后不使用旧匹配序号跳转', async ({ page }) => {
   await counter.click(); await number.fill('20');
   await number.evaluate(element => {
     document.querySelector('[data-node-id="p1"] [contenteditable]')!.textContent = 'Wire Wire Wire';
-    // 在防抖搜索开始前提交，控制器必须先检查正文版本。
+    // 正文修改后立即提交，控制器必须先检查正文版本。
     queueMicrotask(() => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
   });
   await expect(counter).toHaveText('1 / 3'); await expect(number).toBeHidden();

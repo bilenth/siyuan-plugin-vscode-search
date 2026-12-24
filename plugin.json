@@ -2,7 +2,7 @@
   "name": "siyuan-plugin-vscode-search",
   "author": "Brian",
   "url": "https://github.com/bilenth/siyuan-plugin-vscode-search",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "minAppVersion": "3.5.7",
   "backends": ["all"],
   "frontends": ["desktop", "desktop-window", "browser-desktop"],

@@ -154,6 +154,100 @@ test('空窗口先输入，打开和切换文档后保留输入并只替换当�
   await expect(page.locator('.vsf-widget')).toHaveCount(0);
 });
 
+test('滚到文档末尾编辑正文时不重新查找，也不滚回之前的命中位置', async ({ page }) => {
+  await start(page);
+  await page.addStyleTag({ content: '.protyle{height:360px;overflow:auto}.protyle-wysiwyg{padding-bottom:60px}' });
+  await page.evaluate(() => {
+    window.workspace.open('a', 'apple');
+    const last = document.querySelector('[data-node-id=a]')!.cloneNode(true) as HTMLElement;
+    last.dataset.nodeId = 'end';
+    last.style.marginTop = '1500px';
+    last.firstElementChild!.textContent = '末尾';
+    document.querySelector('.protyle-wysiwyg')!.append(last);
+  });
+  await page.keyboard.press('Control+f');
+  await page.locator('.vsf-find-row textarea').fill('apple');
+  await expect(page.locator('.vsf-count')).toHaveText('1 / 1');
+  const editor = page.locator('.protyle');
+  const last = page.locator('[data-node-id=end] [contenteditable]');
+  await editor.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await last.click();
+  const top = await editor.evaluate(element => element.scrollTop);
+  expect(top).toBeGreaterThan(1000);
+  const reads = await page.evaluate(() => window.workspace.reads.length);
+  await page.clock.install();
+  await page.clock.fastForward(500);
+  expect(await editor.evaluate(element => element.scrollTop)).toBe(top);
+  expect(await page.evaluate(() => window.workspace.reads.length)).toBe(reads);
+  await page.keyboard.insertText('apple');
+  await expect(last).toContainText('apple');
+  await page.clock.fastForward(500);
+  expect(await page.evaluate(() => window.workspace.reads.length)).toBe(reads);
+  expect(await editor.evaluate(element => element.scrollTop)).toBe(top);
+  await expect(last).toBeFocused();
+  await expect(page.locator('.vsf-count')).toHaveText('1 / 1');
+  await page.keyboard.press('F3');
+  await expect(page.locator('.vsf-count')).toHaveText('2 / 2');
+  await expect(last).toBeInViewport();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('apple');
+});
+
+test('编辑正文后再次查找和全部替换都使用最新内容', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => window.workspace.open('a', 'apple'));
+  await page.keyboard.press('Control+h');
+  const field = page.locator('[contenteditable]');
+  const count = page.locator('.vsf-count');
+  await page.locator('.vsf-find-row textarea').fill('apple');
+  await expect(count).toHaveText('1 / 1');
+  await field.fill('apple apple');
+  await page.keyboard.press('Control+f');
+  await expect(count).toHaveText('1 / 2');
+  await field.fill('新增 apple apple apple');
+  await page.locator('.vsf-replace-row textarea').fill('pear');
+  await page.keyboard.press('Control+Alt+Enter');
+  await expect(field).toHaveText('新增 pear pear pear');
+  await expect(count).toHaveText('无结果');
+  expect(await page.evaluate(() => window.workspace.writes)).toEqual(['a']);
+});
+
+test('编辑后按选区查找时读取刚输入的词', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => window.workspace.open('a', 'apple'));
+  await page.keyboard.press('Control+f');
+  const find = page.locator('.vsf-find-row textarea');
+  await find.fill('apple');
+  await expect(page.locator('.vsf-count')).toHaveText('1 / 1');
+  const field = page.locator('[contenteditable]');
+  await field.fill('pear pear');
+  await field.evaluate(element => window.getSelection()!.setBaseAndExtent(element.firstChild!, 0, element.firstChild!, 4));
+  await page.keyboard.press('Control+F3');
+  await expect(find).toHaveValue('pear');
+  await expect(page.locator('.vsf-count')).toHaveText('2 / 2');
+});
+
+test('编辑正文会取消尚未完成的查找，旧结果不能再触发定位', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => window.workspace.open('a', 'apple'));
+  await page.keyboard.press('Control+f');
+  const count = page.locator('.vsf-count');
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/plugins/*/search-worker.js', async route => {
+    await paused;
+    await route.fallback();
+  }, { times: 1 });
+  const loading = page.waitForRequest('**/plugins/*/search-worker.js');
+  await page.locator('.vsf-find-row textarea').fill('apple');
+  await loading;
+  await expect(count).toHaveText('搜索中…');
+  await page.locator('[contenteditable]').fill('apple apple');
+  release();
+  await expect(count).toHaveText('无结果');
+  await page.keyboard.press('Control+f');
+  await expect(count).toHaveText('1 / 2');
+});
+
 for (const mode of ['fixed', 'free'] as const) {
   test(`切换文档经过空窗口时悬浮框位置稳定（${mode}）`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
